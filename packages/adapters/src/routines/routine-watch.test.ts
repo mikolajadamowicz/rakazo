@@ -2141,6 +2141,8 @@ it("loads authorized connection context for discovery, creation validation and c
     providerRef: "fake-account",
     displayName: "Drive",
     status: "connected",
+    allBots: true,
+    bots: [],
   };
   const discoverTools = vi.fn(async () => [
     { name: "google_drive_list_files", readOnly: true, description: "List", inputSchema: {} },
