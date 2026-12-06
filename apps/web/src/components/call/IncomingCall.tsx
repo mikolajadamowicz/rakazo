@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { useTimeout } from "@rakazo/chat-ui/hooks";
-import type { Bot } from "@rakazo/contracts";
+import type { Bot, VoiceStatus } from "@rakazo/contracts";
 import { nextIncomingCall, respondToIncomingCall } from "@rakazo/core";
 import { bestEffort } from "@rakazo/logging/best-effort";
 import { BotAvatar, Button, defaultBotAvatarValue } from "@rakazo/ui-web";
@@ -14,6 +14,7 @@ import {
   startCall,
   useCallSession,
 } from "../../lib/calls/call-session";
+import { liveCalls } from "../../lib/calls/live-call-preference";
 import { rpc, selectedSpaceId } from "../../lib/query/rpc";
 import { errorText } from "../../lib/query/user-error";
 import { useEventListener } from "../../lib/use-event-listener";
@@ -65,11 +66,12 @@ function startRingtone(): () => void {
  */
 export function IncomingCall({
   bots,
-  transcribe,
+  voice,
   onAnswered,
 }: {
   bots: readonly Pick<Bot, "id" | "name" | "color" | "avatarSet" | "incomingCall">[];
-  transcribe?: boolean;
+  /** The connected voice; while it loads, the call picks how to hear the caller itself. */
+  voice?: Pick<VoiceStatus, "transcribe" | "liveCall"> | null;
   onAnswered: (botId: string) => void;
 }) {
   const { t } = useLingui();
@@ -184,8 +186,9 @@ export function IncomingCall({
         botName: bot.name,
         botColor: bot.color,
         botAvatarSet: bot.avatarSet,
-        transcribe,
+        transcribe: voice ? Boolean(voice.transcribe) : undefined,
         autoLanguage,
+        live: Boolean(voice?.liveCall) && liveCalls.get(),
         answered: { callId: call.callId, opening: answered.opening },
       });
       onAnswered(bot.id);

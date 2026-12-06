@@ -551,7 +551,7 @@ export const areas = [
           "src/thread/hands-free.contract",
         ],
         status: "partial",
-        gap: "Exact supports foreground push-to-talk and hands-free turns, and can answer or decline an incoming call while viewing its Space. Background ringing remains.",
+        gap: "Exact supports foreground push-to-talk and hands-free turns, and can answer or decline an incoming call while viewing its Space. Background ringing and live calls, where the caller can interrupt the bot, remain.",
       },
       {
         id: "meetings",
@@ -574,7 +574,7 @@ export const areas = [
         mobile: ["(settings)/voice"],
         exact: ["src/settings/voice.contract", "pane:voice", "route:spaceVoice"],
         status: "partial",
-        gap: "Account and Space provider connections, speech models, voice selection, playback previews and separate transcription settings work. Device settings include local voice, call greetings, call cues, a waiting sound and automatic call language detection. The device voice picker starts with the system language and can show all local voices. Each bot can use a selected voice or be assigned an installed voice automatically.",
+        gap: "Account and Space provider connections, speech models, voice selection, playback previews and separate transcription settings work. Device settings include local voice, call greetings, call cues, a waiting sound and automatic call language detection. The live calls switch remains. The device voice picker starts with the system language and can show all local voices. Each bot can use a selected voice or be assigned an installed voice automatically.",
       },
     ],
   },

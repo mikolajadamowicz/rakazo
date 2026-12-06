@@ -221,6 +221,7 @@ function fakes(opts: { onDevice?: boolean; loadThread?: boolean } = {}) {
     answer,
     followUp,
     endCall: closeCall,
+    live: () => () => new Promise(() => undefined),
     speak: (_botId, text, queue) => {
       spoken.push(text);
       queued.push(Boolean(queue));

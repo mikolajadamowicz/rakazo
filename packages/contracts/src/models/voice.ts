@@ -2,6 +2,8 @@ import * as z from "zod";
 import { Id } from "../ids.js";
 
 export const MAX_TRANSCRIPTION_VOCABULARY_LENGTH = 500;
+/** An audio-only session description is a few kilobytes. */
+export const MAX_LIVE_CALL_SDP_LENGTH = 64 * 1024;
 export const MIN_VOICE_API_KEY_LENGTH = 8;
 
 export const VoiceCatalogEntrySchema = z.object({
@@ -11,6 +13,8 @@ export const VoiceCatalogEntrySchema = z.object({
   transcribe: z.boolean(),
   /** The connection accepts vocabulary hints for transcription. */
   transcriptionVocabulary: z.boolean().optional(),
+  /** The connection can hold a live call: audio streamed both ways. */
+  liveCall: z.boolean().optional(),
   keyless: z.boolean().optional(),
   /** The person supplies the speech server address. */
   serverEndpoint: z.boolean().optional(),
@@ -77,6 +81,8 @@ export const VoiceStatusSchema = z.object({
   configured: z.boolean(),
   ready: z.boolean(),
   transcribe: z.boolean(),
+  /** Calls can be live: the voice connection streams audio both ways. */
+  liveCall: z.boolean().optional(),
   provider: z.string().nullable(),
   voiceId: z.string(),
 });

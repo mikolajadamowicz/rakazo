@@ -113,6 +113,7 @@ export function toVoiceStatus(cred: { provider: string; voiceId: string } | null
     configured: Boolean(cred),
     ready: Boolean(cred?.voiceId),
     transcribe: Boolean(entry?.transcribe && cred),
+    liveCall: Boolean(entry?.liveCall && cred),
     provider: cred?.provider ?? null,
     voiceId: cred?.voiceId ?? "",
   };
@@ -282,6 +283,8 @@ export async function effectiveVoiceStatus(deps: VoiceDeps, actor: Actor, scope?
     ...status,
     ready: status.ready && included.synthesize,
     transcribe: status.transcribe && included.transcribe,
+    // Speech the operator funds is priced per request, which a call's open stream is not.
+    liveCall: false,
   };
 }
 

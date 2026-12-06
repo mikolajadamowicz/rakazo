@@ -32,7 +32,9 @@ import { MenuPicker } from "../../components/ui/menu-picker";
 import { errorText } from "../../lib/api/user-error";
 import {
   loadCallAutoLanguage,
+  loadLiveCalls,
   saveCallAutoLanguage,
+  saveLiveCalls,
 } from "../../lib/calls/call-language-preference";
 import {
   loadCallGreetingEnabled,
@@ -162,6 +164,7 @@ export default function VoiceSettings() {
   const [waitSound, setWaitSound] = useState<boolean | null>(null);
   const [callGreeting, setCallGreeting] = useState<boolean | null>(null);
   const [autoLanguage, setAutoLanguage] = useState<boolean | null>(null);
+  const [liveCalls, setLiveCalls] = useState<boolean | null>(null);
   // Prevent stale reads from overwriting a saved preference.
   const callPrefsRevision = useRef(0);
   const callPrefSaving = useRef(false);
@@ -260,13 +263,15 @@ export default function VoiceSettings() {
         loadWaitSoundEnabled(),
         loadCallGreetingEnabled(),
         loadCallAutoLanguage(),
-      ]).then(([calls, waiting, greeting, language]) => {
+        loadLiveCalls(),
+      ]).then(([calls, waiting, greeting, language, live]) => {
         if (callPrefSaving.current || callPrefsRevision.current !== callRevision) return;
         setCallSounds(calls.status === "fulfilled" ? calls.value : null);
         setWaitSound(waiting.status === "fulfilled" ? waiting.value : null);
         setCallGreeting(greeting.status === "fulfilled" ? greeting.value : null);
         setAutoLanguage(language.status === "fulfilled" ? language.value : null);
-        const failed = [calls, waiting, greeting, language].find(
+        setLiveCalls(live.status === "fulfilled" ? live.value : null);
+        const failed = [calls, waiting, greeting, language, live].find(
           (result) => result.status === "rejected",
         );
         if (failed?.status === "rejected") {
@@ -958,6 +963,20 @@ export default function VoiceSettings() {
                 onValueChange={(next) => void toggleCallGreeting(next)}
               />
             </View>
+            {status?.liveCall ? (
+              <View style={[styles.groupRow, styles.groupDivider]}>
+                <View style={styles.rowCopy}>
+                  <Text style={styles.cardTitle}>{t`Live calls`}</Text>
+                  <Text style={styles.cardSub}>{t`Talk over the bot to interrupt it.`}</Text>
+                </View>
+                <NativeSwitch
+                  accessibilityLabel={t`Live calls`}
+                  value={liveCalls === true}
+                  disabled={liveCalls === null}
+                  onValueChange={(next) => void saveCallPref(next, setLiveCalls, saveLiveCalls)}
+                />
+              </View>
+            ) : null}
             <View style={[styles.groupRow, styles.groupDivider]}>
               <View style={styles.rowCopy}>
                 <Text style={styles.cardTitle}>{t`Detect call language automatically`}</Text>

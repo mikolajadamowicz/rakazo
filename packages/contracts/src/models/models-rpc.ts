@@ -36,6 +36,7 @@ import {
   ReplaceModelFallbackSchema,
 } from "./model-roles.js";
 import {
+  MAX_LIVE_CALL_SDP_LENGTH,
   MAX_TRANSCRIPTION_VOCABULARY_LENGTH,
   VoiceCatalogEntrySchema,
   VoiceCredentialSchema,
@@ -297,5 +298,25 @@ export const modelsRpc = {
         }),
       )
       .output(z.object({ ready: z.boolean(), utterances: z.array(z.string()) })),
+    /**
+     * Starts a live call with a bot: the caller's WebRTC offer in, the provider's answer out.
+     * The call's audio then flows between the caller's device and the voice provider.
+     */
+    liveCall: oc
+      .input(
+        z.object({
+          botId: Id,
+          /** Shared by everything the call writes into the chat; the hang-up names it. */
+          callId: z
+            .string()
+            .min(1)
+            .max(200)
+            .regex(/^[^:]+$/),
+          offerSdp: z.string().min(1).max(MAX_LIVE_CALL_SDP_LENGTH),
+          /** The line the bot opens with, when it placed the call. */
+          opening: z.string().trim().max(2000).optional(),
+        }),
+      )
+      .output(z.object({ answerSdp: z.string() })),
   },
 };

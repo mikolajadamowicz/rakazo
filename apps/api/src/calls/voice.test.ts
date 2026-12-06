@@ -34,6 +34,7 @@ describe("toVoiceStatus", () => {
       configured: true,
       ready: false,
       transcribe: true,
+      liveCall: false,
       provider: "elevenlabs",
       voiceId: "",
     });
@@ -44,11 +45,17 @@ describe("toVoiceStatus", () => {
     expect(toVoiceStatus({ provider: "cartesia", voiceId: "katie" }).transcribe).toBe(false);
   });
 
+  it("offers live calls only on a connection that can hold one", () => {
+    expect(toVoiceStatus({ provider: "openai", voiceId: "marin" }).liveCall).toBe(true);
+    expect(toVoiceStatus({ provider: "cartesia", voiceId: "katie" }).liveCall).toBe(false);
+  });
+
   it("is off when nothing is connected", () => {
     expect(toVoiceStatus(null)).toEqual({
       configured: false,
       ready: false,
       transcribe: false,
+      liveCall: false,
       provider: null,
       voiceId: "",
     });

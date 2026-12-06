@@ -1074,6 +1074,55 @@ export interface VoiceCapabilities {
   transcribe: boolean;
   /** The provider can filter its listed voices by language. */
   languages?: boolean;
+  /** The provider can hold a live call: audio streamed both ways, cut off when the caller talks. */
+  liveCall?: boolean;
+}
+
+/** A function the live call's model may call; the server runs it and answers with `toolResult`. */
+export interface LiveCallTool {
+  name: string;
+  description: string;
+  /** JSON Schema of the arguments object. */
+  parameters: Record<string, unknown>;
+}
+
+export interface LiveCallRequest {
+  apiKey: string;
+  voiceId: string;
+  /** The caller's WebRTC offer; media flows between the caller and the provider. */
+  offerSdp: string;
+  instructions: string;
+  tools: LiveCallTool[];
+  /** Said first, before the caller speaks. */
+  opening?: string;
+  signal?: AbortSignal;
+}
+
+export type LiveCallEvent =
+  /** A finished caller utterance, always delivered before the reply it led to. */
+  | { type: "caller_said"; text: string }
+  /** One finished reply: what was said aloud and the tools it called. */
+  | {
+      type: "reply";
+      said: string;
+      toolCalls: { id: string; name: string; arguments: string }[];
+      /** The reply voices words the server supplied: the opening, a tool result or news. */
+      relay: boolean;
+    }
+  /** The call is over, whoever ended it. Nothing follows. */
+  | { type: "closed" };
+
+/** The server's side of a live call. Audio never passes through it. */
+export interface LiveCall {
+  answerSdp: string;
+  /** One listener, registered before any event can arrive. */
+  onEvent(listener: (event: LiveCallEvent) => void): void;
+  /** Answers a tool call; the model then speaks from the result. */
+  toolResult(id: string, output: string): void;
+  /** Gives the model news to pass on to the caller. */
+  tell(text: string): void;
+  /** Ends the call once what is being said has played. */
+  hangUp(): void;
 }
 
 export interface VoiceVerifyResult {

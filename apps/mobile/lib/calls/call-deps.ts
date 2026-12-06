@@ -35,6 +35,7 @@ import {
   startWaitSound,
   stopWaitSound,
 } from "./call-sounds";
+import { liveCallBridge } from "./live-call-bridge";
 
 /** A call that cannot reach the microphone or the server this many turns in a row hangs up. */
 export const MAX_TURN_FAILURES = 3;
@@ -110,6 +111,16 @@ export function productionDeps({
           await rpc("threads/followUp", { botId, text, clientNonce }, { requestContext });
         }),
       ),
+    live: (botId, opening) =>
+      liveCallBridge(async (offerSdp, signal) => {
+        const requestContext = await callContext();
+        await ensureVoiceConsent(requestContext);
+        const input = { botId, callId: sessionCallId, offerSdp, ...(opening ? { opening } : {}) };
+        const answered = await endOnUnauthorized(
+          rpc("voice/liveCall", input, { requestContext, signal }),
+        );
+        return answered.answerSdp;
+      }),
     endCall: async (botId, id) => closeCall(botId, id, await callContext()),
     speak: (botId, text, queue) =>
       speakReply(botId, text, speechOwner, sessionCallId, requestContext, queue),

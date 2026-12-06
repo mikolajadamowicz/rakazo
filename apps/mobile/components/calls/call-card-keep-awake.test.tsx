@@ -152,6 +152,7 @@ const deps: CallDeps = {
   answer: vi.fn(),
   followUp: vi.fn(),
   endCall: async () => undefined,
+  live: () => () => new Promise(() => undefined),
   speak: async () => undefined,
   watch: () => vi.fn(),
   stopSpeaking: vi.fn(),

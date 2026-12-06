@@ -810,6 +810,10 @@ export function accountRoutes(ctx: RouterContext) {
       prepare: authed.voice.prepare.handler(async ({ context, input }) =>
         prepareVoice(deps, context.actor, { ...input, signal: context.signal }),
       ),
+      liveCall: authed.voice.liveCall.handler(async ({ context, input }) => {
+        if (!deps.liveCalls) throw new ORPCError("NOT_FOUND");
+        return deps.liveCalls.start(context.actor, input, context.signal);
+      }),
     },
   };
 }
