@@ -49,7 +49,12 @@ import {
   resolveBotWorkspaceCwd,
   teamBotWorkspaceDirectory,
 } from "../computers/screens/computer-support.js";
-import { connectedContext, selectRunConnections } from "../integrations/connection-context.js";
+import {
+  botAccessSelect,
+  connectedContext,
+  connectionsForBot,
+  selectRunConnections,
+} from "../integrations/connection-context.js";
 import { isEgressRefused } from "../network/network-address.js";
 import { loadPurchaseRedactions } from "../payments/purchase-service.js";
 import {
@@ -351,9 +356,10 @@ async function toolContext(
       providerRef: true,
       displayName: true,
       status: true,
+      ...botAccessSelect(routine.botId),
     },
   });
-  const allowed = await allowedConnections(prisma, routine.spaceId, rows);
+  const allowed = await allowedConnections(prisma, routine.spaceId, connectionsForBot(rows));
   return { ...context(routine), ...connectedContext(selectRunConnections(allowed, [])) };
 }
 

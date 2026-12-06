@@ -19,6 +19,9 @@ import { loadLastBotId } from "../../lib/inbox/last-bot";
 import { signInToMcpServer } from "../../lib/integrations/mcp-oauth";
 import { queryClient, useSave } from "../../lib/query/query";
 
+/** Which bots can use an account: all of them, or only `botIds`. */
+export type BotAccess = { allBots: boolean; botIds: string[] };
+
 type ConnectInput = { item: ConnectionCatalogItem; target: CatalogConnectionTarget };
 
 type Read<T> = { queryKey: DataTag<QueryKey, T, Error> };
@@ -182,6 +185,12 @@ export function useConnectionActions({
       setLabelDrafts((current) => ({ ...current, [updated.id]: updated.displayName })),
   });
 
+  const bots = useSave({
+    save: async ({ row, access }: { row: Connection; access: BotAccess }, send) =>
+      updateAccount(await send("connections/bots", { connectionId: row.id, ...access })),
+    stale,
+  });
+
   const uninstall = useSave({
     // Each account revoked shows as revoked at once, so a failure part way leaves the screen
     // showing what the server holds without reading the lists again.
@@ -219,11 +228,13 @@ export function useConnectionActions({
       ? revoke.input?.id
       : rename.pending
         ? `rename:${rename.input?.row.id}`
-        : uninstall.pending
-          ? uninstall.input && `uninstall:${catalogItemKey(uninstall.input)}`
-          : authorize.pending
-            ? `oauth:${authorize.input}`
-            : null;
+        : bots.pending
+          ? `bots:${bots.input?.row.id}`
+          : uninstall.pending
+            ? uninstall.input && `uninstall:${catalogItemKey(uninstall.input)}`
+            : authorize.pending
+              ? `oauth:${authorize.input}`
+              : null;
 
   /** The last account action's failure, worded for what was tried. */
   const failure =
@@ -231,15 +242,18 @@ export function useConnectionActions({
       ? errorText(connect.error, t`Could not connect`)
       : rename.error
         ? errorText(rename.error, t`Could not rename connection`)
-        : (revoke.error ?? uninstall.error)
-          ? errorText(revoke.error ?? uninstall.error, t`Could not revoke connection`)
-          : null;
+        : bots.error
+          ? errorText(bots.error, t`Could not update bot access`)
+          : (revoke.error ?? uninstall.error)
+            ? errorText(revoke.error ?? uninstall.error, t`Could not revoke connection`)
+            : null;
 
   /** Forgets the account failures shown: one slot, as a retry, an opened app or a new action does. */
   function resetFailures() {
     connect.reset();
     revoke.reset();
     rename.reset();
+    bots.reset();
     uninstall.reset();
   }
 
@@ -263,6 +277,10 @@ export function useConnectionActions({
       if (!displayName || displayName === row.displayName) return;
       resetFailures();
       rename.run({ row, displayName });
+    },
+    setAccountBots(row: Connection, access: BotAccess) {
+      resetFailures();
+      bots.run({ row, access });
     },
     uninstall(item: ConnectionCatalogItem) {
       if (catalogItemAccounts(connections, item).length === 0) return closeDetail(item);

@@ -1027,6 +1027,7 @@ model Space {
   botSecrets                  BotSecret[]
   vaultCredentials            VaultCredential[]
   vaultCredentialBots         VaultCredentialBot[]
+  connectionBots              ConnectionBot[]
   vaultCredentialLimits       VaultCredentialLimit[]
   externalConversations       ExternalConversation[]
   agentSecrets                AgentSecret[]
@@ -1395,6 +1396,7 @@ model Bot {
   steeringMessages  SteeringMessage[]
   mcpServers        BotMcpServer[]
   vaultCredentials  VaultCredentialBot[]
+  connections       ConnectionBot[]
   agentImports      AgentImport[]
   groupMembers      ChatGroupMember[]
   botSecrets BotSecret[]
@@ -2223,6 +2225,9 @@ model Connection {
   secretId       String?
   providerRef    String?
   metadata       Json          @default("{}")
+  /// Every bot in the Space can use it; when false, only the bots in `bots`.
+  allBots        Boolean       @default(true)
+  bots           ConnectionBot[]
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
@@ -2230,6 +2235,23 @@ model Connection {
   // Active organization connection labels have a case-insensitive unique index in SQL.
   @@index([organizationId])
   @@map("connections")
+}
+
+/// A bot chosen to use a member's connection while the connection is not open to every bot.
+model ConnectionBot {
+  id           String     @id @default(cuid())
+  connectionId String
+  connection   Connection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  botId        String
+  bot          Bot        @relation(fields: [botId], references: [id], onDelete: Cascade)
+  userId       String
+  spaceId      String
+  space        Space      @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
+
+  @@unique([connectionId, botId])
+  @@index([userId, spaceId, botId])
+  @@map("connection_bots")
 }
 
 model CapabilityInstall {

@@ -18,6 +18,7 @@ const api = vi.hoisted(() => ({
   capabilities: { list: vi.fn(), catalogSearch: vi.fn(), sourcePresets: vi.fn() },
   mcp: { servers: { list: vi.fn() }, assignments: { list: vi.fn() } },
   marketplace: { catalog: vi.fn() },
+  bots: { list: vi.fn() },
 }));
 
 vi.mock("../../lib/query/rpc", () => ({
@@ -153,6 +154,7 @@ beforeEach(() => {
     );
   api.mcp.servers.list.mockReset().mockResolvedValue([]);
   api.mcp.assignments.list.mockReset().mockResolvedValue([]);
+  api.bots.list.mockReset().mockResolvedValue([]);
   api.marketplace.catalog.mockReset().mockResolvedValue({ entries: [], unavailableRegistries: [] });
   host = document.createElement("div");
   document.body.append(host);

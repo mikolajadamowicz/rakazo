@@ -494,6 +494,8 @@ function fixture({
           providerRef: null,
           displayName: provider,
           status: "connected",
+          allBots: true,
+          bots: [],
         })),
       ),
     },

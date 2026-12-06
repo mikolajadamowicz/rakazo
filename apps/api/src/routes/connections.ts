@@ -38,6 +38,7 @@ import {
   revokeConnection,
 } from "../integrations/connection-flows.js";
 import {
+  CONNECTION_BOTS_INCLUDE,
   connectionDto,
   findManagedConnection,
   publishConnectionChange,
@@ -259,6 +260,7 @@ export function connectionsRoutes(ctx: RouterContext) {
       list: authed.connections.list.handler(async ({ context }) => {
         const rows = await deps.prisma.connection.findMany({
           where: await connectionListIn(deps.prisma, context.actor),
+          include: CONNECTION_BOTS_INCLUDE,
         });
         const managed = rows.some((row) => row.organizationId)
           ? await managedOrganizationId(deps.prisma, context.actor)
@@ -327,11 +329,55 @@ export function connectionsRoutes(ctx: RouterContext) {
             return tx.connection.update({
               where: { id: existing.id },
               data: { displayName: input.displayName },
+              include: CONNECTION_BOTS_INCLUDE,
             });
           })
           .catch(throwConnectionNameConflict);
         await publishConnectionChange(deps, actor, row.organizationId);
         return connectionDto(row, row.organizationId);
+      }),
+      bots: authed.connections.bots.handler(async ({ context, input }) => {
+        const { actor } = context;
+        const owner = { spaceId: actor.spaceId, userId: actor.userId };
+        const row = await deps.prisma.$transaction(async (tx) => {
+          // Only the member's own connections: an organization's is every member's to use.
+          const existing = await tx.connection.findFirst({
+            where: { id: input.connectionId, ...owner },
+            select: { id: true },
+          });
+          if (!existing) throw new IsolationError();
+          // Under allBots the choice stays as it was, so limiting again restores it.
+          if (!input.allBots) {
+            const requested = [...new Set(input.botIds)];
+            const bots = await tx.bot.findMany({
+              where: { spaceId: actor.spaceId, id: { in: requested } },
+              select: { id: true, archivedAt: true },
+            });
+            if (bots.length !== requested.length) throw new IsolationError();
+            // Archived bots are not offered, so their choice stays for a restore.
+            await tx.connectionBot.deleteMany({
+              where: {
+                ...owner,
+                connectionId: existing.id,
+                botId: { notIn: requested },
+                bot: { archivedAt: null },
+              },
+            });
+            await tx.connectionBot.createMany({
+              data: bots
+                .filter((bot) => !bot.archivedAt)
+                .map((bot) => ({ ...owner, connectionId: existing.id, botId: bot.id })),
+              skipDuplicates: true,
+            });
+          }
+          return tx.connection.update({
+            where: { id: existing.id },
+            data: { allBots: input.allBots },
+            include: CONNECTION_BOTS_INCLUDE,
+          });
+        });
+        await publishConnectionChange(deps, actor);
+        return connectionDto(row);
       }),
       revoke: authed.connections.revoke.handler(({ context, input }) =>
         revokeConnection(deps, context, input),

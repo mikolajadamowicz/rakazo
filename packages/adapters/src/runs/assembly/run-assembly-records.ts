@@ -32,7 +32,9 @@ import { privateChatComputer } from "../../computers/member-computers.js";
 import { formatAgentEnvironmentInstruction } from "../../computers/sandbox/agent-environment.prompt.js";
 import { credentialProxyInstruction } from "../../credential-proxy/credential-proxy.prompt.js";
 import {
+  botAccessSelect,
   connectedContext,
+  connectionsForBot,
   loadLivePlugins,
   persistLivePluginConnections,
   selectRunConnections,
@@ -299,6 +301,7 @@ export async function loadRunRecords(
           displayName: true,
           status: true,
           updatedAt: true,
+          ...botAccessSelect(run.botId),
         },
       }),
     ),
@@ -491,9 +494,14 @@ export async function connectRun(
       );
     }
   }
-  const connectedComposio = mergeConnectedPlugins(composioRows, liveSlugs);
+  // The sync above reads every row; the run only gets the ones this bot may use.
+  const botConnections = connectionsForBot(storedConnections);
+  const connectedComposio = mergeConnectedPlugins(
+    personalComposioConnections(botConnections),
+    liveSlugs,
+  );
   const connectedPlugins = selectRunConnections(
-    storedConnections,
+    botConnections,
     connectedComposio.map((connection) => connection.provider),
   );
   const context = {

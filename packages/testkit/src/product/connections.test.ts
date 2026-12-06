@@ -4,7 +4,9 @@ import path from "node:path";
 import { connectionCleanupJob, connectionCleanupJobKey } from "@rakazo/adapter-kit";
 import type { InMemoryJobQueue } from "@rakazo/adapters";
 import {
+  botAccessSelect,
   ComposioConnector,
+  connectionsForBot,
   EncryptedSecretStore,
   FakeComposioClient,
   InstalledConnectorProvider,
@@ -14,7 +16,13 @@ import {
 } from "@rakazo/adapters";
 import type { createApp } from "@rakazo/api/app";
 import { deferred } from "@rakazo/core/test-async";
-import { appliedModelRole, runAsSystem, runAsTenant, updateModelRole } from "@rakazo/db";
+import {
+  appliedModelRole,
+  connectionIn,
+  runAsSystem,
+  runAsTenant,
+  updateModelRole,
+} from "@rakazo/db";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { sessionCookieHeader } from "../index.js";
 import { asSystem } from "../system-db.js";
@@ -209,6 +217,81 @@ describeWithDatabase("Composio catalog reconciliation", () => {
         connectorId: "composio",
       }),
     ).resolves.toContainEqual(expect.objectContaining({ slug: "GMAIL", connected: false }));
+  });
+
+  it("limits an account to the chosen bots, so other bots never get it", async () => {
+    const cookie = await signup(app, `bot-access-${stamp}@rakazo.test`, "Bot Access");
+    const actor = await rpc<Actor>(app, cookie, "me");
+    const personal = await linkGmail(cookie, "Personal");
+    const work = await linkGmail(cookie, "Work");
+    const [chosen, other] = await Promise.all(
+      ["Chosen", "Other"].map((name) =>
+        rpc<{ id: string }>(app, cookie, "bots/create", {
+          name,
+          title: "",
+          description: "",
+          instructions: "",
+          notifyOnFinish: true,
+        }),
+      ),
+    );
+
+    await expect(
+      rpc(app, cookie, "connections/bots", {
+        connectionId: work.connectionId,
+        allBots: false,
+        botIds: ["missing-bot"],
+      }),
+    ).rejects.toThrow();
+    await expect(
+      rpc(app, cookie, "connections/bots", {
+        connectionId: work.connectionId,
+        allBots: false,
+        botIds: [chosen!.id],
+      }),
+    ).resolves.toMatchObject({ allBots: false, botIds: [chosen!.id] });
+    await expect(
+      rpc<Array<{ id: string; allBots?: boolean; botIds?: string[] }>>(
+        app,
+        cookie,
+        "connections/list",
+      ),
+    ).resolves.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: personal.connectionId, allBots: true }),
+        expect.objectContaining({ id: work.connectionId, allBots: false, botIds: [chosen!.id] }),
+      ]),
+    );
+
+    // What a run reads for each bot, through the member's own row security.
+    const usable = (botId: string) =>
+      runAsTenant(actor, async () =>
+        connectionsForBot(
+          await handles.prisma.connection.findMany({
+            where: { ...connectionIn(actor), status: "connected" },
+            select: {
+              id: true,
+              connectorId: true,
+              provider: true,
+              providerRef: true,
+              ...botAccessSelect(botId),
+            },
+          }),
+        )
+          .map((row) => row.id)
+          .sort(),
+      );
+    await expect(usable(chosen!.id)).resolves.toEqual(
+      [personal.connectionId, work.connectionId].sort(),
+    );
+    await expect(usable(other!.id)).resolves.toEqual([personal.connectionId]);
+
+    await rpc(app, cookie, "connections/bots", {
+      connectionId: work.connectionId,
+      allBots: true,
+      botIds: [],
+    });
+    await expect(usable(other!.id)).resolves.toHaveLength(2);
   });
 
   it("removes the authorization of a begin that lost its row once the provider answers again", async () => {

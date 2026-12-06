@@ -6,7 +6,12 @@ import { connectionIn, isUniqueViolation, managedOrganizationId, runAsSystem } f
 import { bestEffort } from "@rakazo/logging";
 import type { RouterDeps } from "../router.js";
 
-type ConnectionRow = Prisma.ConnectionGetPayload<Record<string, never>>;
+type ConnectionRow = Prisma.ConnectionGetPayload<Record<string, never>> & {
+  bots?: { botId: string }[];
+};
+
+/** The bots chosen for a member's connection, as read with its row. */
+export const CONNECTION_BOTS_INCLUDE = { bots: { select: { botId: true } } } as const;
 
 export function connectionDto(row: ConnectionRow, managedId?: string | null): Connection {
   return {
@@ -19,7 +24,10 @@ export function connectionDto(row: ConnectionRow, managedId?: string | null): Co
     createdAt: row.createdAt.toISOString(),
     ...(row.organizationId
       ? { organization: true, manageable: row.organizationId === managedId }
-      : {}),
+      : {
+          allBots: row.allBots,
+          ...(row.allBots ? {} : { botIds: row.bots?.map((bot) => bot.botId) ?? [] }),
+        }),
   };
 }
 
