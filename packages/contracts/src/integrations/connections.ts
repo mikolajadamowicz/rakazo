@@ -13,6 +13,9 @@ export const ConnectionSchema = z.object({
   manageable: z.boolean().optional(),
   /** Also a chat app people can use on this deployment, even when its catalog is unavailable. */
   chatApp: z.boolean().optional(),
+  /** The member's own connection: every bot in the Space can use it; when false, only `botIds`. */
+  allBots: z.boolean().optional(),
+  botIds: z.array(Id).optional(),
 });
 export type Connection = z.infer<typeof ConnectionSchema>;
 

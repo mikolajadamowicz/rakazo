@@ -8,7 +8,7 @@ import {
   THREAD_LOCK_TRANSACTION_OPTIONS,
 } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
-import { loadOrganizationReconnectCheck } from "./connection-context.js";
+import { connectedInRun, loadOrganizationReconnectCheck } from "./connection-context.js";
 import { DEFAULT_CONNECTOR_ID } from "./connector-registry.js";
 
 const RECENT_MESSAGES = 50;
@@ -34,15 +34,7 @@ export async function connectApp(
           const entries = matchAppCatalog(query, app) ? query : await provider.catalog(context);
           return entries
             .filter((entry) => entry.connectorId === provider.describe().id)
-            .map((entry) => {
-              const shared = context.connectedConnections?.some(
-                (connection) =>
-                  connection.organizationId &&
-                  connection.connectorId === entry.connectorId &&
-                  connection.externalId.toLowerCase() === entry.slug.toLowerCase(),
-              );
-              return shared ? { ...entry, connected: true } : entry;
-            });
+            .map((entry) => ({ ...entry, connected: connectedInRun(entry, context) }));
         } catch {
           return [];
         }

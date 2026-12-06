@@ -7,6 +7,52 @@ import {
 } from "../providers/integration/composio/composio-connector.js";
 import type { ExecutorDeps } from "../runs/executor/executor-deps.js";
 
+/** The fields `connectionsForBot` reads, selected for one bot. */
+export function botAccessSelect(botId: string) {
+  return { allBots: true, bots: { where: { botId }, select: { id: true } } } as const;
+}
+
+/**
+ * The connections a bot may use: those open to every bot and those it was chosen for. A bot left
+ * out never sees the account, so an unpinned account of the same app goes too: without an account
+ * id the provider acts as whichever account of that app it picks, which may be the hidden one.
+ */
+export function connectionsForBot<
+  T extends {
+    connectorId: string;
+    provider: string;
+    providerRef?: string | null;
+    allBots: boolean;
+    bots: unknown[];
+  },
+>(rows: T[]): T[] {
+  const app = (row: T) => `${row.connectorId}:${row.provider.trim().toLowerCase()}`;
+  const allowed = (row: T) => row.allBots || row.bots.length > 0;
+  const hiddenApps = new Set(rows.filter((row) => !allowed(row)).map(app));
+  return rows.filter((row) => {
+    if (!allowed(row)) return false;
+    if (!hiddenApps.has(app(row))) return true;
+    const ref = row.providerRef?.trim().toLowerCase();
+    return Boolean(ref) && ref !== row.provider.trim().toLowerCase();
+  });
+}
+
+/**
+ * Whether the run has an account of a catalog app. A provider's own catalog marks apps the member
+ * connected anywhere, including accounts this bot may not use, so a run answers from its own list.
+ */
+export function connectedInRun(
+  entry: { connectorId: string; slug: string; connected: boolean },
+  context: Pick<AdapterContext, "connectedConnections">,
+): boolean {
+  if (!context.connectedConnections) return entry.connected;
+  return context.connectedConnections.some(
+    (account) =>
+      account.connectorId === entry.connectorId &&
+      account.externalId.toLowerCase() === entry.slug.toLowerCase(),
+  );
+}
+
 export function selectRunConnections<
   T extends {
     connectorId: string;

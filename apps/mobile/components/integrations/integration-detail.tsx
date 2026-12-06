@@ -9,10 +9,12 @@ import { useState } from "react";
 import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
 import { native, useThemedStyles } from "../../lib/native/native";
 import { NativeActionButton } from "../native/native-action-button";
+import { BotAccessMenu } from "./bot-access-menu";
 import { ConnectionOwnerPicker } from "./connection-owner-picker";
 import { ConnectorIcon } from "./connector-icon";
 import { createIntegrationsStyles, LOGO_SIZE } from "./integrations-styles";
 import { ToolPermissions } from "./tool-permissions";
+import type { BotAccess } from "./use-connection-actions";
 
 export type ConnectionTool = RpcOutput<"connections/tools">[number];
 
@@ -30,6 +32,8 @@ export function IntegrationDetail({
   onBack,
   onUninstall,
   onRename,
+  bots,
+  onBots,
   onRevoke,
   onConnect,
   onOpenChatApp,
@@ -46,6 +50,8 @@ export function IntegrationDetail({
   onBack: () => void;
   onUninstall: () => void;
   onRename: (row: Connection) => void;
+  bots: { id: string; name: string }[];
+  onBots: (row: Connection, access: BotAccess) => void;
   onRevoke: (row: Connection) => void;
   onConnect: (target: CatalogConnectionTarget) => void;
   onOpenChatApp: () => void;
@@ -107,7 +113,16 @@ export function IntegrationDetail({
                   style={styles.accountLabel}
                 />
               )}
-              {row.organization ? <Text style={styles.secondary}>{t`Organization`}</Text> : null}
+              {row.organization ? (
+                <Text style={styles.secondary}>{t`Organization`}</Text>
+              ) : (
+                <BotAccessMenu
+                  bots={bots}
+                  access={{ allBots: row.allBots ?? true, botIds: row.botIds ?? [] }}
+                  disabled={pending === `bots:${row.id}`}
+                  onChange={(access) => onBots(row, access)}
+                />
+              )}
             </View>
             {row.organization && row.status !== "connected" ? (
               row.manageable !== false ? (

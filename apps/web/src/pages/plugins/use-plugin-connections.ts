@@ -1,5 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import type {
+  Bot,
   CapabilityInstall,
   Connection,
   ConnectionCatalogItem,
@@ -19,6 +20,7 @@ import { fetchFresh, writeSaved } from "@rakazo/core/query";
 import { bestEffort } from "@rakazo/logging/best-effort";
 import { queryOptions, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { AgentAccess } from "../../components/integrations/agent-access";
 import { optionalCatalogFeedProbe } from "../../lib/integrations/optional-catalog-feed";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { useSpaceRpc } from "../../lib/query/space-rpc";
@@ -28,6 +30,7 @@ const NO_CATALOG: ConnectionCatalogItem[] = [];
 const NO_CONNECTIONS: Connection[] = [];
 const NO_SOURCES: CapabilityInstall[] = [];
 const NO_PRESETS: McpSourcePreset[] = [];
+const NO_BOTS: Bot[] = [];
 
 function markConnected(
   items: ConnectionCatalogItem[],
@@ -242,6 +245,12 @@ export function usePluginConnections({
     stale,
     onSaved: (row) => clearDraft(row.id),
   });
+  const botsSave = useSave({
+    save: ({ row, access }: { row: Connection; access: AgentAccess }, client) =>
+      client.connections.bots({ connectionId: row.id, ...access }),
+    stale,
+  });
+  const bots = useQuery(queries.bots.list.queryOptions()).data?.filter((bot) => !bot.archivedAt);
   const pending =
     sourcePending ??
     (connectSave.pending && connectSave.input
@@ -259,15 +268,18 @@ export function usePluginConnections({
       ? errorText(connectSave.error, t`Could not connect`)
       : renameSave.error
         ? errorText(renameSave.error, t`Could not rename connection`)
-        : revokeSave.error || uninstallSave.error
-          ? errorText(revokeSave.error ?? uninstallSave.error, t`Could not revoke connection`)
-          : null);
+        : botsSave.error
+          ? errorText(botsSave.error, t`Could not update bot access`)
+          : revokeSave.error || uninstallSave.error
+            ? errorText(revokeSave.error ?? uninstallSave.error, t`Could not revoke connection`)
+            : null);
   function setCatalogError(message: string | null) {
     setNotice(message);
     connectSave.reset();
     revokeSave.reset();
     uninstallSave.reset();
     renameSave.reset();
+    botsSave.reset();
   }
   function connect(item: ConnectionCatalogItem, target: CatalogConnectionTarget = "me") {
     setCatalogError(null);
@@ -283,6 +295,10 @@ export function usePluginConnections({
   }
   function clearDraft(id: string) {
     setLabelDrafts(({ [id]: _draft, ...rest }) => rest);
+  }
+  function setAccountBots(row: Connection, access: AgentAccess) {
+    setCatalogError(null);
+    botsSave.run({ row, access });
   }
   function renameAccount(row: Connection) {
     const displayName = (labelDrafts[row.id] ?? row.displayName).trim();
@@ -326,5 +342,8 @@ export function usePluginConnections({
     revokeAccount,
     uninstall,
     renameAccount,
+    bots: bots ?? NO_BOTS,
+    botsPending: botsSave.pending,
+    setAccountBots,
   };
 }

@@ -5,6 +5,7 @@ import type {
   ToolSearchHit,
 } from "@rakazo/adapter-kit";
 import { bestEffort } from "@rakazo/logging";
+import { connectedInRun } from "../../integrations/connection-context.js";
 import type { ToolSearchSource } from "./tool-search.js";
 
 /** Shorter words ("use", "the", "app") would match the start of too many app names. */
@@ -33,15 +34,7 @@ export function appCatalogSource(
     );
     const entries = results
       .flatMap((result) => result ?? [])
-      .map((entry) =>
-        context.connectedConnections?.some(
-          (account) =>
-            account.connectorId === entry.connectorId &&
-            account.externalId.toLowerCase() === entry.slug.toLowerCase(),
-        )
-          ? { ...entry, connected: true }
-          : entry,
-      );
+      .map((entry) => ({ ...entry, connected: connectedInRun(entry, context) }));
     return { entries, incomplete: results.includes(undefined) };
   };
   return {

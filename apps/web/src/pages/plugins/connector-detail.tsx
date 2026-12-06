@@ -6,6 +6,7 @@ import { catalogItemAccounts, catalogItemKey } from "@rakazo/core";
 import { Button, FieldGroup, Input, Spinner } from "@rakazo/ui-web";
 import { ChevronLeft, Plus } from "lucide-react";
 import { useState } from "react";
+import { AgentAccessControl } from "../../components/integrations/agent-access";
 import { ConnectionOwnerPicker } from "../../components/integrations/connection-owner-picker";
 import { ChatAppLink } from "./parts";
 import { ToolPermissions } from "./tool-permissions";
@@ -38,6 +39,9 @@ export function ConnectorDetail({
     revokeAccount,
     uninstall,
     renameAccount,
+    bots,
+    botsPending,
+    setAccountBots,
   } = state;
   const [owner, setOwner] = useState<ConnectionOwnerChoice>("me");
   const accounts = catalogItemAccounts(connections, item);
@@ -143,6 +147,14 @@ export function ConnectorDetail({
                 </span>
               )
             ) : null}
+            {row.organization ? null : (
+              <AgentAccessControl
+                bots={bots}
+                access={{ allBots: row.allBots ?? true, botIds: row.botIds ?? [] }}
+                disabled={botsPending}
+                onChange={(access) => setAccountBots(row, access)}
+              />
+            )}
             {row.manageable !== false ? (
               <Button
                 type="button"

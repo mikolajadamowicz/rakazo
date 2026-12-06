@@ -1,7 +1,12 @@
 import type { PrismaClient } from "@rakazo/db";
 import { describe, expect, it, vi } from "vitest";
 import { mergeConnectedPlugins } from "../providers/integration/composio/composio-connector.js";
-import { persistLivePluginConnections, selectRunConnections } from "./connection-context.js";
+import {
+  connectedInRun,
+  connectionsForBot,
+  persistLivePluginConnections,
+  selectRunConnections,
+} from "./connection-context.js";
 
 describe("run connection selection", () => {
   it("uses synchronized account statuses in the current run", async () => {
@@ -145,5 +150,55 @@ describe("run connection selection", () => {
         ["youtube"],
       ),
     ).toEqual([{ ...pending, status: "connected" }, other]);
+  });
+});
+
+describe("connections for a bot", () => {
+  const account = (
+    id: string,
+    access: { allBots: boolean; chosen?: boolean },
+    providerRef = id,
+  ) => ({
+    id,
+    connectorId: "composio",
+    provider: "gmail",
+    providerRef,
+    allBots: access.allBots,
+    bots: access.chosen ? [{ id: `${id}-choice` }] : [],
+  });
+
+  it("keeps accounts open to every bot or chosen for this one", () => {
+    const rows = [
+      account("open", { allBots: true }),
+      account("chosen", { allBots: false, chosen: true }),
+      account("other-bot", { allBots: false }),
+    ];
+    expect(connectionsForBot(rows).map((row) => row.id)).toEqual(["open", "chosen"]);
+  });
+
+  it("drops an unpinned account of an app that has a hidden account", () => {
+    const rows = [
+      account("hidden", { allBots: false }),
+      account("unpinned", { allBots: true }, "GMAIL"),
+      account("pinned", { allBots: true }),
+    ];
+    expect(connectionsForBot(rows).map((row) => row.id)).toEqual(["pinned"]);
+  });
+});
+
+describe("connected in run", () => {
+  it("answers from the run's accounts, not the provider's own mark", () => {
+    const entry = { connectorId: "composio", slug: "gmail", connected: true };
+    expect(connectedInRun(entry, { connectedConnections: [] })).toBe(false);
+    expect(
+      connectedInRun(
+        { ...entry, connected: false },
+        {
+          connectedConnections: [
+            { id: "c", connectorId: "composio", externalId: "Gmail", displayName: "Work" },
+          ],
+        },
+      ),
+    ).toBe(true);
   });
 });

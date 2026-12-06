@@ -112,6 +112,7 @@ export default function Integrations() {
   const installsRead = rpcQuery("capabilities/list");
   const presetsRead = rpcQuery("capabilities/sourcePresets");
   const marketplaceRead = rpcQuery("marketplace/catalog", { query: "" });
+  const botsRead = rpcQuery("bots/list");
   const toolsRead = rpcQuery(
     "connections/tools",
     detailKey
@@ -124,6 +125,7 @@ export default function Integrations() {
   const installsQuery = useScreenQuery(installsRead);
   const presetsQuery = useScreenQuery(presetsRead);
   const marketplaceQuery = useScreenQuery(marketplaceRead);
+  const botsQuery = useScreenQuery(botsRead);
   const toolsQuery = useScreenQuery(toolsRead, { enabled: Boolean(detailKey) });
   const screenQueries = [
     catalogQuery,
@@ -132,6 +134,7 @@ export default function Integrations() {
     installsQuery,
     presetsQuery,
     marketplaceQuery,
+    botsQuery,
   ];
   /** What any change on this screen makes out of date: every list on it, and an app's tools. */
   const stale = [
@@ -164,6 +167,10 @@ export default function Integrations() {
       : marketplaceQuery.isError || marketplaceQuery.data?.unavailableRegistries.length
         ? "partial"
         : "ready";
+  const bots = useMemo(
+    () => (botsQuery.data ?? []).filter((bot) => !bot.archivedAt),
+    [botsQuery.data],
+  );
   const tools = toolsQuery.data ?? [];
   const toolsFailed = Boolean(detailKey) && toolsQuery.isError;
 
@@ -175,6 +182,7 @@ export default function Integrations() {
     connect,
     revokeAccount,
     renameAccount,
+    setAccountBots,
     uninstall,
     authorizeMcp,
     stopConnecting,
@@ -547,6 +555,8 @@ export default function Integrations() {
                 onBack={() => closeDetail()}
                 onUninstall={() => uninstall(detailItem)}
                 onRename={renameAccount}
+                bots={bots}
+                onBots={setAccountBots}
                 onRevoke={revokeAccount}
                 onConnect={(target) => connect(detailItem, target)}
                 onOpenChatApp={() => router.push("/messaging")}
