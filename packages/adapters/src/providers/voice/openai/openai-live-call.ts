@@ -1,6 +1,7 @@
 import type { LiveCall, LiveCallEvent, LiveCallRequest } from "@rakazo/adapter-kit";
 import { deadlineSignal } from "@rakazo/core";
 import { bestEffort } from "@rakazo/logging";
+import WebSocket from "ws";
 import { requireOk } from "../../../voice/voice-http.js";
 import { createLiveCallProtocol, liveCallSession } from "./openai-live-call-protocol.js";
 
@@ -36,7 +37,6 @@ export async function openOpenAiLiveCall(
       }),
     );
 
-  const { default: WebSocket } = await import("ws");
   const socket = new WebSocket(`${CONTROL_URL}?call_id=${encodeURIComponent(callId)}`, {
     headers,
     handshakeTimeout: CONNECT_TIMEOUT_MS,

@@ -1,22 +1,11 @@
 import type { LiveCallEvent, LiveCallRequest } from "@rakazo/adapter-kit";
 import { liveCallOpeningInstruction } from "./openai-live-call.prompt.js";
+import {
+  OPENAI_REALTIME_MODEL,
+  OPENAI_REALTIME_TRANSCRIPTION_MODEL,
+  openAIRealtimeVoice,
+} from "./openai-realtime-models.js";
 
-const MODEL = "gpt-realtime";
-const TRANSCRIBE_MODEL = "gpt-4o-mini-transcribe";
-const DEFAULT_VOICE = "marin";
-/** The voices the realtime model speaks with; speech synthesis has more. */
-const LIVE_VOICES = new Set([
-  "alloy",
-  "ash",
-  "ballad",
-  "cedar",
-  "coral",
-  "echo",
-  "marin",
-  "sage",
-  "shimmer",
-  "verse",
-]);
 /** A reply waits this long for the transcript of the turn it answers. */
 export const TRANSCRIPT_WAIT_MS = 3_000;
 /** A hang-up waits this long for the goodbye to finish playing. */
@@ -28,16 +17,16 @@ type ReplyEvent = Extract<LiveCallEvent, { type: "reply" }>;
 export function liveCallSession(request: LiveCallRequest) {
   return {
     type: "realtime",
-    model: MODEL,
+    model: OPENAI_REALTIME_MODEL,
     instructions: request.instructions,
     audio: {
       input: {
-        transcription: { model: TRANSCRIBE_MODEL },
+        transcription: { model: OPENAI_REALTIME_TRANSCRIPTION_MODEL },
         noise_reduction: { type: "near_field" },
         // The provider ends the caller's turn and cuts its own reply short when they talk over it.
         turn_detection: { type: "semantic_vad", create_response: true, interrupt_response: true },
       },
-      output: { voice: LIVE_VOICES.has(request.voiceId) ? request.voiceId : DEFAULT_VOICE },
+      output: { voice: openAIRealtimeVoice(request.voiceId) },
     },
     tools: request.tools.map((tool) => ({ type: "function", ...tool })),
     tool_choice: "auto",
