@@ -38,13 +38,13 @@ import {
 import { isCancelledError, useQueryClient } from "@tanstack/react-query";
 import { Play, XIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { CallModeSettings } from "../../components/call/CallModeSettings";
 import { Notice } from "../../components/Notice";
 import {
   SettingsGroup,
   SettingsRow,
   SettingsSwitchRow,
 } from "../../components/settings/SettingsRows";
-import { callAutoLanguage } from "../../lib/calls/call-language-preference";
 import { useCallSession } from "../../lib/calls/call-session";
 import { speaker } from "../../lib/calls/tts";
 import { useModelOAuthSignIn } from "../../lib/models/use-model-oauth-signin";
@@ -92,7 +92,6 @@ export function VoiceSettingsOverlay({
   });
   const { t } = useLingui();
   const call = useCallSession();
-  const autoLanguage = callAutoLanguage.use();
   const apiKeyId = useId();
   const voiceSelectId = useId();
   const speechModelId = useId();
@@ -940,13 +939,7 @@ export function VoiceSettingsOverlay({
               }
             />
           ) : null}
-          {scope === "account" ? (
-            <SettingsSwitchRow
-              label={t`Detect call language automatically`}
-              checked={autoLanguage}
-              onCheckedChange={(checked) => callAutoLanguage.set(checked)}
-            />
-          ) : null}
+          {scope === "account" ? <CallModeSettings liveCall={Boolean(status?.liveCall)} /> : null}
         </SettingsGroup>
       ) : null}
     </div>

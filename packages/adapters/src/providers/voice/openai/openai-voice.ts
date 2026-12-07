@@ -1,6 +1,8 @@
 import type {
   AdapterContext,
   AdapterDescriptor,
+  LiveCall,
+  LiveCallRequest,
   RealtimeVoiceSession,
   RealtimeVoiceSessionRequest,
   SpeechClip,
@@ -51,7 +53,13 @@ export class OpenAIVoiceProvider implements VoiceProvider {
       id: "openai",
       contractVersion: "1",
       adapterVersion: "0.1.0",
-      capabilities: { catalog: true, synthesize: true, transcribe: true, realtime: true },
+      capabilities: {
+        catalog: true,
+        synthesize: true,
+        transcribe: true,
+        realtime: true,
+        liveCall: true,
+      },
     };
   }
 
@@ -92,6 +100,12 @@ export class OpenAIVoiceProvider implements VoiceProvider {
       bytes: await readVoiceAudio(res, signal),
       mimeType: "audio/mpeg",
     };
+  }
+
+  async openLiveCall(request: LiveCallRequest, context: AdapterContext): Promise<LiveCall> {
+    // The control socket is only needed by an account that makes live calls.
+    const { openOpenAiLiveCall } = await import("./openai-live-call.js");
+    return openOpenAiLiveCall(request, context.signal);
   }
 
   async transcribe(
@@ -171,6 +185,7 @@ export const openaiVoice: VoiceProviderDefinition = {
     name: "OpenAI",
     description: "Simple TTS plus Whisper-class transcription. Reuse an OpenAI key.",
     transcribe: true,
+    liveCall: true,
   },
   create: () => new OpenAIVoiceProvider(),
 };

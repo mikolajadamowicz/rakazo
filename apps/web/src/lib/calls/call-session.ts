@@ -25,6 +25,7 @@ import {
   runThreadSubscription,
   speechFromBlocks,
   spokenMemory,
+  startLiveCallSession,
   withBotSpeech,
 } from "@rakazo/core";
 import { getGlobalBroadcastChannel } from "better-auth/client";
@@ -40,6 +41,7 @@ import { errorText } from "../query/user-error";
 import { callAutoLanguage } from "./call-language-preference.js";
 import { pickUp } from "./call-pickup.js";
 import { dictation, usesServerDictation } from "./dictation.js";
+import { liveCallConnection } from "./live-call-session.js";
 import { speaker } from "./tts.js";
 
 /** `ringing` until the call picks up; the rest describe the conversation. */
@@ -96,6 +98,8 @@ const hangUps = new Set<Promise<void>>();
 let sessionEpoch = 0;
 let transcribe: boolean | undefined;
 let autoLanguage = false;
+/** Set while the call streams audio both ways instead of taking turns. */
+let live: ReturnType<typeof startLiveCallSession> | null = null;
 let thread: ThreadSnapshot | null = null;
 let feed: {
   controller: AbortController;
@@ -170,6 +174,8 @@ export function startCall(call: {
   botAvatarSet?: BotAvatarSet;
   transcribe?: boolean;
   autoLanguage?: boolean;
+  /** Stream audio both ways, where the voice connection can; otherwise the call takes turns. */
+  live?: boolean;
   /** The bot called and the user picked up: no ringing, and the bot speaks first. */
   answered?: { callId: string; opening: string };
 }): void {
@@ -203,6 +209,23 @@ export function startCall(call: {
     heard: "",
     exchanges: [],
   };
+  if (!call.live) takeTurns();
+  watchThread(call.botId);
+  emit();
+  const ringing = new AbortController();
+  pickup = ringing;
+  const ringingCallId = callId;
+  const opening = call.answered?.opening.trim() ?? "";
+  void pickUp(ringing.signal, { ring: !call.answered }).then(() => {
+    if (ringing.signal.aborted || !state || callId !== ringingCallId) return;
+    pickup = null;
+    if (call.live) startLive(opening, ringingCallId);
+    else beginTurns(opening, ringingCallId);
+  });
+}
+
+/** Wires the speaker and the microphone of a call that takes turns. */
+function takeTurns() {
   unsubSpeech = speaker.subscribe((speech) => {
     if (!state || state.phase === "ringing") return;
     if (openingPending && speech.status === "idle") openingPending = false;
@@ -240,34 +263,72 @@ export function startCall(call: {
       set({ caption: heard.error });
     }
   });
-  watchThread(call.botId);
-  emit();
-  const ringing = new AbortController();
-  pickup = ringing;
-  const ringingCallId = callId;
-  const opening = call.answered?.opening.trim() ?? "";
-  void pickUp(ringing.signal, { ring: !call.answered }).then(() => {
-    if (ringing.signal.aborted || !state || callId !== ringingCallId) return;
-    pickup = null;
-    if (!opening) {
-      set({ phase: "listening", connectedAt: Date.now() });
-      void listen();
-      return;
-    }
-    // The bot opens the call; its speech ending hands the turn to the user.
-    set({
-      phase: "thinking",
-      connectedAt: Date.now(),
-      exchanges: [{ role: "bot", text: opening }],
-    });
-    spokenMemory.remember(opening);
-    openingPending = true;
-    void speaker.speak(opening, { botId: call.botId, callId }).catch(() => {
-      if (callId !== ringingCallId) return;
-      openingPending = false;
-      void listen();
-    });
+}
+
+/** The call picked up: the caller speaks first, unless the bot placed the call. */
+function beginTurns(opening: string, ringingCallId: string) {
+  if (!state) return;
+  const { botId } = state;
+  if (!opening) {
+    set({ phase: "listening", connectedAt: Date.now() });
+    void listen();
+    return;
+  }
+  // The bot opens the call; its speech ending hands the turn to the user.
+  set({
+    phase: "thinking",
+    connectedAt: Date.now(),
+    exchanges: [{ role: "bot", text: opening }],
   });
+  spokenMemory.remember(opening);
+  openingPending = true;
+  void speaker.speak(opening, { botId, callId }).catch(() => {
+    if (callId !== ringingCallId) return;
+    openingPending = false;
+    void listen();
+  });
+}
+
+/** Streams the call's audio both ways; a call that cannot connect goes on by turns. */
+function startLive(opening: string, liveCallId: string) {
+  if (!state) return;
+  set({ phase: opening ? "thinking" : "listening", connectedAt: Date.now() });
+  const session = startLiveCallSession({
+    callId: liveCallId,
+    connect: liveCallConnection({ botId: state.botId, callId: liveCallId, opening }),
+    thread: () => thread,
+    muted: () => state?.muted === true,
+    show: ({ phase, exchanges, onScreen }) =>
+      set({
+        phase,
+        exchanges,
+        caption:
+          onScreen === "code"
+            ? t`Hang up, then enter the code on screen.`
+            : onScreen === "approval"
+              ? t`Approve or deny it on screen.`
+              : "",
+      }),
+    quiet: () => {
+      // The bot hung up: its goodbye was the last thing to say.
+      if (hangUpAfterReply && live === session) endCall();
+      return hangUpAfterReply;
+    },
+    ended: () => {
+      if (live === session) endCall();
+    },
+    failed: (error) => {
+      if (live !== session) return;
+      live = null;
+      reportClientError(error, "voice.turn");
+      // The bot hung up while the call was connecting: there is no turn left to take.
+      if (botEndedCall) return endCall();
+      takeTurns();
+      beginTurns(opening, liveCallId);
+      set({ caption: errorText(error) });
+    },
+  });
+  live = session;
 }
 
 export function prepareCallAudio(): void {
@@ -319,6 +380,8 @@ function dropCall(): void {
   approvalRunId = null;
   awaitedRunId = null;
   finishedRunIds.clear();
+  live?.close();
+  live = null;
   unsubSpeech?.();
   unsubDictation?.();
   unsubSpeech = null;
@@ -431,6 +494,10 @@ export function toggleMute(): void {
   if (!state) return;
   const muted = !state.muted;
   set({ muted });
+  if (live) {
+    live.sync();
+    return;
+  }
   if (muted) {
     pendingTranscript = undefined;
     dictation.stop("cancel");
@@ -521,7 +588,8 @@ function watchThread(botId: string) {
       botEndedCall = true;
       if (hangUpTimer) clearTimeout(hangUpTimer);
       hangUpTimer = setTimeout(endCall, CALL_FAREWELL_TIMEOUT_MS);
-      speakFarewell(event.payload);
+      // A live call's own voice says the goodbye; the call ends when it stops speaking.
+      if (!live) speakFarewell(event.payload);
     },
   });
 }
@@ -755,6 +823,10 @@ function watchInterim(text: string) {
  * card's phase indicator is the only feedback, so nothing talks over the caller.
  */
 function reactToThread() {
+  if (live) {
+    live.sync();
+    return;
+  }
   // Nothing is spoken before the call picks up, or over the bot's opening.
   if (!state || state.phase === "ringing" || openingPending) return;
   // The bot already said goodbye: neither its marker nor the work it files after it is spoken.

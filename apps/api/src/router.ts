@@ -53,6 +53,7 @@ import type { BoardEvents, PrismaClient, ThreadEvents } from "@rakazo/db";
 import type { BillingService } from "./billing/billing.js";
 import type { CreditCode } from "./billing/credit-codes.js";
 import { apiKeysRoutes } from "./bot-access/api-key-routes.js";
+import type { LiveCalls } from "./calls/live/live-call.js";
 import type { VoiceDeps } from "./calls/voice.js";
 import type { AppEnv } from "./env.js";
 import { meetingCalendarRoutes } from "./meetings/calendar/calendar-routes.js";
@@ -92,6 +93,8 @@ export { HEARTBEAT_MS, SESSION_RECHECK_MS } from "./routes/shared.js";
 export { callMarkerClientNonce } from "./routes/threads.js";
 
 export interface RouterDeps {
+  /** The live calls this process holds; absent where none can be held. */
+  liveCalls?: Pick<LiveCalls, "start" | "end">;
   meetings?: MeetingService;
   /** Calls bots place to phone numbers; absent where telephony is not configured. */
   phoneCalls?: PhoneCallService;

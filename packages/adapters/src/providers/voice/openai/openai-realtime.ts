@@ -11,28 +11,16 @@ import {
   voiceLanguageHint,
   voiceRequestError,
 } from "../../../voice/voice-http.js";
+import {
+  OPENAI_REALTIME_MODEL,
+  OPENAI_REALTIME_TRANSCRIPTION_MODEL,
+  openAIRealtimeVoice,
+} from "./openai-realtime-models.js";
 
-export const OPENAI_REALTIME_MODEL = "gpt-realtime-2.1";
 const REALTIME_URL = "wss://api.openai.com/v1/realtime";
-const TRANSCRIPTION_MODEL = "gpt-4o-mini-transcribe";
 const OPEN_TIMEOUT_MS = 15_000;
 const CLOSE_TIMEOUT_MS = 5_000;
 const MAX_MESSAGE_BYTES = 4 * 1024 * 1024;
-const DEFAULT_VOICE = "marin";
-/** Voices the realtime models speak; the speech endpoint has a few more. */
-const REALTIME_VOICES = new Set([
-  "alloy",
-  "ash",
-  "ballad",
-  "cedar",
-  "coral",
-  "echo",
-  "marin",
-  "sage",
-  "shimmer",
-  "verse",
-]);
-
 interface ServerEvent {
   type?: string;
   delta?: string;
@@ -82,8 +70,7 @@ export function openOpenAIRealtimeSession(
   for (const signal of signals) signal.addEventListener("abort", onAbort, { once: true });
 
   const language = voiceLanguageHint(request.language);
-  const voice =
-    request.voiceId && REALTIME_VOICES.has(request.voiceId) ? request.voiceId : DEFAULT_VOICE;
+  const voice = openAIRealtimeVoice(request.voiceId);
 
   const session: RealtimeVoiceSession = {
     appendAudio: (audio) => send({ type: "input_audio_buffer.append", audio }),
@@ -138,7 +125,7 @@ export function openOpenAIRealtimeSession(
             input: {
               format: { type: "audio/pcmu" },
               transcription: {
-                model: TRANSCRIPTION_MODEL,
+                model: OPENAI_REALTIME_TRANSCRIPTION_MODEL,
                 ...(language?.length === 2 ? { language } : {}),
               },
               turn_detection: {

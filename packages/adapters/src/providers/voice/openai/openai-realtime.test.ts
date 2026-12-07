@@ -6,7 +6,8 @@ import type { AdapterContext, RealtimeVoiceEvent } from "@rakazo/adapter-kit";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { WebSocket } from "ws";
 import { WebSocketServer } from "ws";
-import { OPENAI_REALTIME_MODEL, openOpenAIRealtimeSession } from "./openai-realtime.js";
+import { openOpenAIRealtimeSession } from "./openai-realtime.js";
+import { OPENAI_REALTIME_MODEL } from "./openai-realtime-models.js";
 
 const context = {
   operationId: "op",

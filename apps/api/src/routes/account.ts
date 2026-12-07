@@ -96,7 +96,7 @@ const SIGNAL_FAILURE_HOLD_MS = 30_000;
 const defaultAutoReviewPreference = { enabled: true, skipApprovals: false };
 
 export function accountRoutes(ctx: RouterContext) {
-  const { deps, os, authed } = ctx;
+  const { deps, os, authed, callsEnabled } = ctx;
   const releaseFreshness = createReleaseFreshness({ revision: deps.env?.gitSha });
   const preferencesChanged = (userId: string) =>
     deps.events.publishSpaceChange?.(accountPreferencesChangesScope(userId), "preferences");
@@ -810,6 +810,14 @@ export function accountRoutes(ctx: RouterContext) {
       prepare: authed.voice.prepare.handler(async ({ context, input }) =>
         prepareVoice(deps, context.actor, { ...input, signal: context.signal }),
       ),
+      liveCall: callsEnabled.voice.liveCall.handler(async ({ context, input }) => {
+        if (!deps.liveCalls) throw new ORPCError("NOT_FOUND");
+        return deps.liveCalls.start(context.actor, input, context.signal);
+      }),
+      endLiveCall: callsEnabled.voice.endLiveCall.handler(({ context, input }) => {
+        deps.liveCalls?.end(context.actor, input.callId);
+        return { ok: true as const };
+      }),
     },
   };
 }

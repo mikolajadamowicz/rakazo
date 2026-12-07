@@ -116,6 +116,7 @@ import { createBillingService } from "./billing/billing.js";
 import { mountBillingRoutes } from "./billing/billing-webhook.js";
 import { mountBotAccess, prepareMcpAuthorization } from "./bot-access/public-api-routes.js";
 import { mountBotAvatarFiles } from "./bots/bot-avatar-file.js";
+import { createLiveCalls } from "./calls/live/live-call.js";
 import { createSpeechSummarizer } from "./calls/speech-summary.js";
 import { mountVoiceHttpRoutes } from "./calls/voice.js";
 import { homeRetentionSweep } from "./computers/home-retention.js";
@@ -750,7 +751,8 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     },
     env: routerEnv(env),
   };
-  const router = createRouter(routerDeps);
+  const liveCalls = createLiveCalls(routerDeps);
+  const router = createRouter({ ...routerDeps, liveCalls });
   const app = new Hono();
   app.onError(handleHttpError);
   const inFlight = trackInFlightRequests();
@@ -964,7 +966,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
         // and end run claims at once while ordinary requests still finish.
         shutdown.abort();
         // Aborted runs and live phone calls hand themselves back while realtime is still open.
-        const runsStopped = Promise.all([runs?.stop(), phoneCalls.drain()]);
+        const runsStopped = Promise.all([runs?.stop(), phoneCalls.drain(), liveCalls.stop()]);
         // The next release polls for chat messages now; replies from turns still running send.
         await messagingRuntime?.stopReceiving();
         await options.connectionsClosed;

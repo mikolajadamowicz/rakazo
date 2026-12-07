@@ -49,6 +49,8 @@ import type {
   ConnectorEvent,
   ConnectorTool,
   ControlLeaseRef,
+  LiveCall,
+  LiveCallRequest,
   MemoryCapabilities,
   MemoryCommitRequest,
   MemoryExportRequest,
@@ -768,6 +770,8 @@ export interface VoiceProvider {
     request: VoiceTranscribeRequest,
     context: AdapterContext,
   ): Promise<{ text: string; usage?: VoiceUsage; providerRequestId?: string }>;
+  /** Present when the descriptor declares `liveCall`. */
+  openLiveCall?(request: LiveCallRequest, context: AdapterContext): Promise<LiveCall>;
   /** Opens a live speech-to-speech session, for providers whose capabilities set `realtime`. */
   openRealtimeSession?(
     request: RealtimeVoiceSessionRequest,

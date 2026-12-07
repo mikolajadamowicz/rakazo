@@ -20,6 +20,7 @@ import { findSwitchTarget, ringOnArrival, takeRingOnArrival } from "../calls/bot
 import {
   autoLanguageNeedsTranscription,
   loadCallAutoLanguage,
+  loadLiveCalls,
 } from "../calls/call-language-preference";
 import {
   getSnapshot as getCallSnapshot,
@@ -271,6 +272,11 @@ export function useThreadVoiceCall({
       // The call keeps the Space it starts in: an organization or Space switch mid-call must
       // not move its turns, speech or hang-up to another Space.
       const requestContext: ApiRequestContext = await captureApiRequestContext(spaceId);
+      // Only a caller who turned live calls on pays for the extra status read.
+      const live =
+        (await loadLiveCalls()) &&
+        (await bestEffort("read whether the voice holds live calls", loadVoiceStatus()))
+          ?.liveCall === true;
       if (!stillHere()) return;
       const startedCallId = startCall({
         botId: targetBotId,
@@ -279,6 +285,7 @@ export function useThreadVoiceCall({
         botAvatarSet: mentionBots.find((bot) => bot.id === targetBotId)?.avatarSet,
         transcribe: plan.transcribe,
         autoLanguage,
+        live,
         greeting: greet ? callGreeting(botName, callerName, switchedHere) : undefined,
         session: setupSession,
         requestContext,
