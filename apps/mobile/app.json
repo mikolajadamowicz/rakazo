@@ -1,7 +1,8 @@
 {
   "expo": {
     "name": "Rakazo",
-    "slug": "rakazo",
+    "slug": "rakazo-fork",
+    "owner": "homesoft",
     "scheme": "rakazo",
     "version": "1.0.24",
     "orientation": "default",
