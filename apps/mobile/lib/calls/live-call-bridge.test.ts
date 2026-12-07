@@ -61,6 +61,8 @@ describe("mobile live call bridge", () => {
     const next = open();
     await flush();
     expect(next.commands).toEqual([]);
+    // Once when the call was dropped, and again when the server's answer arrived after all.
+    expect(first.abandon).toHaveBeenCalledTimes(2);
     next.abort.abort();
   });
 

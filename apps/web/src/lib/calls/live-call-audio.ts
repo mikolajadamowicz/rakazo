@@ -42,6 +42,8 @@ export async function openLiveCallAudio(options: {
     for (const track of microphone.getTracks()) track.stop();
     connection?.close();
     speaker.srcObject = null;
+    // Closed while connecting: whoever waits for the connection stops waiting.
+    neverConnected?.(new Error("The call's audio was closed"));
   };
   /** Until audio flows, a lost connection is a call that never connected, not one that ended. */
   let neverConnected: ((error: Error) => void) | null = null;
@@ -90,6 +92,8 @@ export async function openLiveCallAudio(options: {
         else if (state === "disconnected") reconnectTimer = setTimeout(lost, RECONNECT_WAIT_MS);
       };
     });
+    // It is awaited once the server has answered; failing before then is not left unhandled.
+    connected.then(undefined, () => undefined);
     await peer.setLocalDescription(await peer.createOffer());
     const offer = peer.localDescription?.sdp;
     if (!offer) throw new Error("No WebRTC offer");

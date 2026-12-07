@@ -57,12 +57,12 @@ export function liveCallBridge(
       const key = ++serial;
       let muted = false;
       let connected = false;
-      let answered = false;
+      /** The server was asked for the call, so it may hold one. */
+      let asked = false;
       const close = () => {
         signal.removeEventListener("abort", close);
         if (page?.key === key) show(null);
-        // The server holds a call this device never joined.
-        if (answered && !connected) abandon();
+        if (asked && !connected) abandon();
       };
       const fail = (error: unknown) => {
         close();
@@ -74,10 +74,11 @@ export function liveCallBridge(
         onMessage: (message) => {
           if (page?.key !== key) return;
           if (message.type === "offer") {
+            asked = true;
             answer(message.sdp, signal).then((sdp) => {
-              answered = true;
-              // A call dropped meanwhile closed its page; the next call's page is not this one.
               if (page?.key === key) send?.({ type: "answer", sdp });
+              // The call was dropped meanwhile, perhaps before the server held it: end it now.
+              else abandon();
             }, fail);
           } else if (message.type === "connected") {
             connected = true;

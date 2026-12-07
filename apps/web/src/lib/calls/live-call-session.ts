@@ -16,21 +16,21 @@ export function liveCallConnection(call: {
   return async (handlers) => {
     const { signal } = handlers;
     await ensureVoiceConsent(context.spaceId, undefined, signal);
-    let answered = false;
+    let asked = false;
     try {
       return await openLiveCallAudio({
         ...handlers,
         answer: async (offerSdp) => {
           const { botId, callId, opening } = call;
           const input = { botId, callId, offerSdp, ...(opening ? { opening } : {}) };
-          const { answerSdp } = await rpc.voice.liveCall(input, { signal, context });
-          answered = true;
-          return answerSdp;
+          // The server may hold the call even if its answer never arrives.
+          asked = true;
+          return (await rpc.voice.liveCall(input, { signal, context })).answerSdp;
         },
       });
     } catch (error) {
-      // The server holds a call this browser never joined: end it before the call goes on.
-      if (answered) {
+      // The server may hold a call this browser never joined: end it before the call goes on.
+      if (asked) {
         void bestEffort(
           "end a live call that did not connect",
           rpc.voice.endLiveCall({ callId: call.callId }, { context }),
