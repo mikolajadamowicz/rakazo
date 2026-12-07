@@ -25,7 +25,9 @@ export const LIVE_CALL_PAGE_ORIGIN = "https://localhost";
 const PAGE_SCRIPT = `
 (function () {
   var LEVEL_POLL_MS = 100, SPEAKING_LEVEL = 0.01, SPEAKING_HOLD_MS = 500;
+  var CONNECT_TIMEOUT_MS = 15000, RECONNECT_WAIT_MS = 10000;
   var microphone = null, connection = null, done = false, muted = false;
+  var connectTimer, reconnectTimer;
   function tell(message) { window.ReactNativeWebView.postMessage(JSON.stringify(message)); }
   function applyMute() {
     if (!microphone) return;
@@ -34,6 +36,8 @@ const PAGE_SCRIPT = `
   function end(message) {
     if (done) return;
     done = true;
+    clearTimeout(connectTimer);
+    clearTimeout(reconnectTimer);
     if (microphone) microphone.getTracks().forEach(function (track) { track.stop(); });
     if (connection) connection.close();
     tell(message);
@@ -43,9 +47,10 @@ const PAGE_SCRIPT = `
     if (command.type === "mute") { muted = command.muted; applyMute(); return; }
     if (command.type !== "answer" || !connection || done) return;
     connection.setRemoteDescription({ type: "answer", sdp: command.sdp }).then(function () {
-      tell({ type: "connected" });
+      connectTimer = setTimeout(function () { fail("timeout"); }, CONNECT_TIMEOUT_MS);
     }, fail);
   };
+  if (!navigator.mediaDevices || !window.RTCPeerConnection) return fail("unsupported");
   navigator.mediaDevices
     .getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
     .then(function (stream) {
@@ -74,7 +79,12 @@ const PAGE_SCRIPT = `
       };
       connection.onconnectionstatechange = function () {
         var state = connection.connectionState;
-        if (state === "failed" || state === "closed") end({ type: "ended" });
+        clearTimeout(reconnectTimer);
+        if (state === "connected") { clearTimeout(connectTimer); tell({ type: "connected" }); }
+        else if (state === "failed" || state === "closed") end({ type: "ended" });
+        else if (state === "disconnected") {
+          reconnectTimer = setTimeout(function () { end({ type: "ended" }); }, RECONNECT_WAIT_MS);
+        }
       };
       return connection.createOffer();
     })

@@ -54,12 +54,16 @@ export async function openOpenAiLiveCall(
 
   let listener: ((event: LiveCallEvent) => void) | undefined;
   let closed = false;
+  let hungUp = false;
   const protocol = createLiveCallProtocol({
     send: (event) => {
       if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(event));
     },
     emit: (event) => listener?.(event),
-    end: () => void endAtProvider().then(() => socket.close()),
+    end: () => {
+      hungUp = true;
+      void endAtProvider().then(() => socket.close());
+    },
   });
   socket.on("message", (data) => {
     let event: unknown;
@@ -76,6 +80,8 @@ export async function openOpenAiLiveCall(
     if (closed) return;
     closed = true;
     protocol.close();
+    // Control was lost while the caller may still be talking: without it the bot is out of reach.
+    if (!hungUp) void endAtProvider();
     listener?.({ type: "closed" });
   });
   protocol.open(request.opening);

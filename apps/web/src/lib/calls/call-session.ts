@@ -321,6 +321,8 @@ function startLive(opening: string, liveCallId: string) {
       if (live !== session) return;
       live = null;
       reportClientError(error, "voice.turn");
+      // The bot hung up while the call was connecting: there is no turn left to take.
+      if (botEndedCall) return endCall();
       takeTurns();
       beginTurns(opening, liveCallId);
       set({ caption: errorText(error) });

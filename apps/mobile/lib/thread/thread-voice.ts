@@ -273,7 +273,10 @@ export function useThreadVoiceCall({
       // not move its turns, speech or hang-up to another Space.
       const requestContext: ApiRequestContext = await captureApiRequestContext(spaceId);
       // Only a caller who turned live calls on pays for the extra status read.
-      const live = (await loadLiveCalls()) && (await loadVoiceStatus()).liveCall === true;
+      const live =
+        (await loadLiveCalls()) &&
+        (await bestEffort("read whether the voice holds live calls", loadVoiceStatus()))
+          ?.liveCall === true;
       if (!stillHere()) return;
       const startedCallId = startCall({
         botId: targetBotId,

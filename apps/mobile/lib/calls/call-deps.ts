@@ -111,16 +111,26 @@ export function productionDeps({
           await rpc("threads/followUp", { botId, text, clientNonce }, { requestContext });
         }),
       ),
-    live: (botId, opening) =>
-      liveCallBridge(async (offerSdp, signal) => {
-        const requestContext = await callContext();
-        await ensureVoiceConsent(requestContext);
-        const input = { botId, callId: sessionCallId, offerSdp, ...(opening ? { opening } : {}) };
-        const answered = await endOnUnauthorized(
-          rpc("voice/liveCall", input, { requestContext, signal }),
-        );
-        return answered.answerSdp;
-      }),
+    live: (botId, opening) => async (handlers) => {
+      // Sharing is agreed to before the page opens the microphone.
+      const requestContext = await callContext();
+      await ensureVoiceConsent(requestContext);
+      const connect = liveCallBridge(
+        async (offerSdp, signal) => {
+          const input = { botId, callId: sessionCallId, offerSdp, ...(opening ? { opening } : {}) };
+          const answered = await endOnUnauthorized(
+            rpc("voice/liveCall", input, { requestContext, signal }),
+          );
+          return answered.answerSdp;
+        },
+        () =>
+          void bestEffort(
+            "end a live call that did not connect",
+            rpc("voice/endLiveCall", { callId: sessionCallId }, { requestContext }),
+          ),
+      );
+      return connect(handlers);
+    },
     endCall: async (botId, id) => closeCall(botId, id, await callContext()),
     speak: (botId, text, queue) =>
       speakReply(botId, text, speechOwner, sessionCallId, requestContext, queue),

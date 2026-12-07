@@ -48,6 +48,8 @@ export function attachLiveCallPage(key: number, post: (command: LiveCallPageComm
  */
 export function liveCallBridge(
   answer: (offerSdp: string, signal: AbortSignal) => Promise<string>,
+  /** The server answered a call whose audio then never connected. */
+  abandon: () => void,
 ): LiveCallConnect {
   return ({ onSpeaking, onEnded, signal }) =>
     new Promise((resolve, reject) => {
@@ -55,9 +57,12 @@ export function liveCallBridge(
       const key = ++serial;
       let muted = false;
       let connected = false;
+      let answered = false;
       const close = () => {
         signal.removeEventListener("abort", close);
         if (page?.key === key) show(null);
+        // The server holds a call this device never joined.
+        if (answered && !connected) abandon();
       };
       const fail = (error: unknown) => {
         close();
@@ -69,7 +74,11 @@ export function liveCallBridge(
         onMessage: (message) => {
           if (page?.key !== key) return;
           if (message.type === "offer") {
-            answer(message.sdp, signal).then((sdp) => send?.({ type: "answer", sdp }), fail);
+            answer(message.sdp, signal).then((sdp) => {
+              answered = true;
+              // A call dropped meanwhile closed its page; the next call's page is not this one.
+              if (page?.key === key) send?.({ type: "answer", sdp });
+            }, fail);
           } else if (message.type === "connected") {
             connected = true;
             send?.({ type: "mute", muted });

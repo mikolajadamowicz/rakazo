@@ -27,7 +27,11 @@ const SHUTDOWN_WAIT_MS = 16_000;
  * flows between their device and the provider, so only this process can reach the bot for them.
  */
 export function createLiveCalls(deps: RouterDeps) {
-  const calls = new Map<string, { call: LiveCall; closed: Promise<void> }>();
+  const calls = new Map<string, { call: LiveCall; callId: string; closed: Promise<void> }>();
+  let stopping = false;
+  const refuseWhenStopping = () => {
+    if (stopping) throw new ClientError("SERVICE_UNAVAILABLE", "The server is restarting.");
+  };
 
   return {
     /** Answers the caller's WebRTC offer and starts the call's conversation with the bot. */
@@ -36,6 +40,7 @@ export function createLiveCalls(deps: RouterDeps) {
       input: { botId: string; callId: string; offerSdp: string; opening?: string },
       signal?: AbortSignal,
     ): Promise<{ answerSdp: string }> {
+      refuseWhenStopping();
       const target = await resolveThreadTarget(deps.prisma, actor, { botId: input.botId });
       if (target.kind !== "bot") throw new ClientError("BAD_REQUEST", "Live calls are with a bot.");
       await assertTeachingSendAllowed(deps.prisma, actor.spaceId, target.botId);
@@ -78,6 +83,11 @@ export function createLiveCalls(deps: RouterDeps) {
           voiceContext(actor, signal),
         ),
       );
+      if (stopping) {
+        // The server began stopping while the provider answered: nothing here would hold the call.
+        call.hangUp();
+        refuseWhenStopping();
+      }
       // A person is on one call at a time; a new one ends the call it replaces.
       calls.get(actor.userId)?.call.hangUp();
       const ended = new AbortController();
@@ -97,11 +107,17 @@ export function createLiveCalls(deps: RouterDeps) {
           },
         );
       });
-      calls.set(actor.userId, { call, closed });
+      calls.set(actor.userId, { call, callId: input.callId, closed });
       return { answerSdp: call.answerSdp };
+    },
+    /** Ends a call its caller gave up on, such as one whose audio never connected. */
+    end(actor: Actor, callId: string): void {
+      const held = calls.get(actor.userId);
+      if (held?.callId === callId) held.call.hangUp();
     },
     /** Ends every call before the process stops, so no caller is left talking to no one. */
     async stop(): Promise<void> {
+      stopping = true;
       const open = [...calls.values()];
       for (const { call } of open) call.hangUp();
       await settleWithTimeout(Promise.all(open.map(({ closed }) => closed)), SHUTDOWN_WAIT_MS);

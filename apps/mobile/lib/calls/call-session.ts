@@ -316,7 +316,9 @@ function startLive(liveCallId: string, greeting?: string): void {
       if (live !== session) return;
       live = null;
       reportMobileError(error, "voice.turn", { source: "live-call" });
-      beginTurns(greeting);
+      // The bot hung up while the call was connecting: there is no turn left to take.
+      if (botEndedCall) endCall();
+      else beginTurns(greeting);
     },
   });
   live = session;

@@ -3,7 +3,7 @@ import { callAutoLanguage } from "../../lib/calls/call-language-preference";
 import { liveCalls } from "../../lib/calls/live-call-preference";
 import { SettingsSwitchRow } from "../settings/SettingsRows";
 
-/** How this device takes calls. A live call follows the caller's language by itself. */
+/** How this device takes calls. A live call that cannot connect takes turns, so both apply. */
 export function CallModeSettings({ liveCall }: { liveCall: boolean }) {
   const { t } = useLingui();
   const live = liveCalls.use();
@@ -18,13 +18,11 @@ export function CallModeSettings({ liveCall }: { liveCall: boolean }) {
           onCheckedChange={(checked) => liveCalls.set(checked)}
         />
       ) : null}
-      {liveCall && live ? null : (
-        <SettingsSwitchRow
-          label={t`Detect call language automatically`}
-          checked={autoLanguage}
-          onCheckedChange={(checked) => callAutoLanguage.set(checked)}
-        />
-      )}
+      <SettingsSwitchRow
+        label={t`Detect call language automatically`}
+        checked={autoLanguage}
+        onCheckedChange={(checked) => callAutoLanguage.set(checked)}
+      />
     </>
   );
 }

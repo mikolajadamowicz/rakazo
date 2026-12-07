@@ -318,5 +318,9 @@ export const modelsRpc = {
         }),
       )
       .output(z.object({ answerSdp: z.string() })),
+    /** Ends a live call whose audio never connected, so nothing of it is left open. */
+    endLiveCall: oc
+      .input(z.object({ callId: z.string().min(1).max(200) }))
+      .output(z.object({ ok: z.literal(true) })),
   },
 };

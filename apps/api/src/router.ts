@@ -94,7 +94,7 @@ export { callMarkerClientNonce } from "./routes/threads.js";
 
 export interface RouterDeps {
   /** The live calls this process holds; absent where none can be held. */
-  liveCalls?: Pick<LiveCalls, "start">;
+  liveCalls?: Pick<LiveCalls, "start" | "end">;
   meetings?: MeetingService;
   /** Calls bots place to phone numbers; absent where telephony is not configured. */
   phoneCalls?: PhoneCallService;

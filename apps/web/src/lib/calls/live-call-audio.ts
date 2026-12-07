@@ -4,6 +4,10 @@ const LEVEL_POLL_MS = 100;
 const SPEAKING_LEVEL = 0.01;
 /** Pauses between words shorter than this are still speech. */
 const SPEAKING_HOLD_MS = 500;
+/** A call whose audio has not connected by now goes on by turns. */
+const CONNECT_TIMEOUT_MS = 15_000;
+/** A dropped network gets this long to come back before the call ends. */
+const RECONNECT_WAIT_MS = 10_000;
 
 /**
  * A live call's audio: the microphone streamed to the voice provider and its voice played back,
@@ -23,35 +27,42 @@ export async function openLiveCallAudio(options: {
   const microphone = await navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   });
-  const connection = new RTCPeerConnection();
+  let connection: RTCPeerConnection | undefined;
   const speaker = new Audio();
   speaker.autoplay = true;
   let levelTimer: ReturnType<typeof setInterval> | undefined;
+  let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
   const close = () => {
     if (closed) return;
     closed = true;
     clearInterval(levelTimer);
+    clearTimeout(reconnectTimer);
     signal.removeEventListener("abort", close);
     for (const track of microphone.getTracks()) track.stop();
-    connection.close();
+    connection?.close();
     speaker.srcObject = null;
   };
-  const ended = () => {
+  /** Until audio flows, a lost connection is a call that never connected, not one that ended. */
+  let neverConnected: ((error: Error) => void) | null = null;
+  const lost = () => {
     if (closed) return;
+    if (neverConnected) return neverConnected(new Error("The call's audio did not connect"));
     close();
     options.onEnded();
   };
   try {
     signal.throwIfAborted();
     signal.addEventListener("abort", close, { once: true });
-    for (const track of microphone.getAudioTracks()) connection.addTrack(track, microphone);
-    connection.ontrack = (event) => {
+    const peer = new RTCPeerConnection();
+    connection = peer;
+    for (const track of microphone.getAudioTracks()) peer.addTrack(track, microphone);
+    peer.ontrack = (event) => {
       speaker.srcObject = event.streams[0] ?? new MediaStream([event.track]);
       // Hanging up at the other end closes the transport before the connection notices.
       const transport = event.receiver.transport;
       transport?.addEventListener("statechange", () => {
-        if (transport.state === "closed" || transport.state === "failed") ended();
+        if (transport.state === "closed" || transport.state === "failed") lost();
       });
       let speaking = false;
       let lastHeard = 0;
@@ -69,17 +80,26 @@ export async function openLiveCallAudio(options: {
         options.onSpeaking(speaking);
       }, LEVEL_POLL_MS);
     };
-    connection.onconnectionstatechange = () => {
-      if (connection.connectionState === "failed" || connection.connectionState === "closed") {
-        ended();
-      }
-    };
-    await connection.setLocalDescription(await connection.createOffer());
-    const offer = connection.localDescription?.sdp;
+    const connected = new Promise<void>((resolve, reject) => {
+      neverConnected = reject;
+      peer.onconnectionstatechange = () => {
+        const state = peer.connectionState;
+        clearTimeout(reconnectTimer);
+        if (state === "connected") resolve();
+        else if (state === "failed" || state === "closed") lost();
+        else if (state === "disconnected") reconnectTimer = setTimeout(lost, RECONNECT_WAIT_MS);
+      };
+    });
+    await peer.setLocalDescription(await peer.createOffer());
+    const offer = peer.localDescription?.sdp;
     if (!offer) throw new Error("No WebRTC offer");
     const answer = await options.answer(offer);
     signal.throwIfAborted();
-    await connection.setRemoteDescription({ type: "answer", sdp: answer });
+    await peer.setRemoteDescription({ type: "answer", sdp: answer });
+    const timeout = setTimeout(lost, CONNECT_TIMEOUT_MS);
+    await connected.finally(() => clearTimeout(timeout));
+    signal.throwIfAborted();
+    neverConnected = null;
   } catch (error) {
     close();
     throw error;

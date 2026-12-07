@@ -29,7 +29,12 @@ function LiveCallPage({ page }: { page: NonNullable<ReturnType<typeof useLiveCal
   );
   const lost = () => page.onMessage({ type: "ended" });
   return (
-    <View style={styles.hidden} pointerEvents="none" accessibilityElementsHidden>
+    <View
+      style={styles.hidden}
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
       <WebView
         ref={view}
         source={{ html: LIVE_CALL_PAGE, baseUrl: LIVE_CALL_PAGE_ORIGIN }}

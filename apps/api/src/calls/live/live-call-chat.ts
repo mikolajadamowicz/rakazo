@@ -44,17 +44,25 @@ export function liveCallChat(
   const awaited = new Set<string>();
   const target = () => resolveThreadTarget(deps.prisma, actor, { botId: call.botId });
 
-  /** What the run wrote once it stops working: done, failed, or waiting on the caller. */
-  const answerOf = async (runId: string, threadId: string, cursor: number): Promise<string> => {
+  /**
+   * What the run wrote once it stops working: done, failed, or waiting on the caller. An approval
+   * is answered on screen, which sends no turn, so `approvalAt` says where to watch for what the
+   * run writes next.
+   */
+  const answerOf = async (
+    runId: string,
+    threadId: string,
+    cursor: number,
+  ): Promise<{ answer: string; approvalAt?: number }> => {
+    let failed = false;
     for await (const event of deps.events.follow(threadId, cursor, io.signal)) {
       if (event.runId !== runId) continue;
+      failed = event.type === "run.failed";
       if (isRunTerminalEvent(event) || event.type === "run.waiting_input") break;
     }
     io.signal.throwIfAborted();
+    if (failed) return { answer: LIVE_CALL_RESULTS.failed };
     const snapshot = await threadSnapshot(deps, await target(), actor.userId);
-    if (snapshot.run?.id === runId && snapshot.run.status === "failed") {
-      return LIVE_CALL_RESULTS.failed;
-    }
     const reply = snapshot.messages.findLast(
       (message) =>
         message.role === "bot" && message.runId === runId && !message.id.startsWith("progress:"),
@@ -63,22 +71,27 @@ export function liveCallChat(
       .trim()
       .slice(0, MAX_RELAYED_CHARS);
     const ask = reply?.blocks.find((block) => block.kind === "ask" && block.status !== "answered");
-    if (!ask) return said || LIVE_CALL_RESULTS.nothingToSay;
-    if (isSecretAskBlock(ask)) return `${said}\n${LIVE_CALL_RESULTS.enterCode}`;
-    if (!isApprovalAskBlock(ask)) return `${said}\n${LIVE_CALL_RESULTS.answerAloud}`;
-    // An approval is answered on screen, which sends no turn: what the run writes next is news.
-    tellWhenDone(runId, threadId, snapshot.cursor);
-    return `${said}\n${LIVE_CALL_RESULTS.approveOnScreen}`;
+    if (!ask) return { answer: said || LIVE_CALL_RESULTS.nothingToSay };
+    if (isSecretAskBlock(ask)) return { answer: `${said}\n${LIVE_CALL_RESULTS.enterCode}` };
+    if (!isApprovalAskBlock(ask)) return { answer: `${said}\n${LIVE_CALL_RESULTS.answerAloud}` };
+    return { answer: `${said}\n${LIVE_CALL_RESULTS.approveOnScreen}`, approvalAt: snapshot.cursor };
+  };
+
+  /** Waits for the run's next stop, one waiter per run, and watches on past an approval. */
+  const nextStop = async (runId: string, threadId: string, cursor: number): Promise<string> => {
+    awaited.add(runId);
+    const stop = await answerOf(runId, threadId, cursor).finally(() => awaited.delete(runId));
+    if (stop.approvalAt !== undefined) tellWhenDone(runId, threadId, stop.approvalAt);
+    return stop.answer;
   };
 
   const tellWhenDone = (runId: string, threadId: string, cursor: number) => {
     if (awaited.has(runId)) return;
-    awaited.add(runId);
     void bestEffort(
       "relay a live call's finished work",
-      runAsTenant(actor, () => answerOf(runId, threadId, cursor))
-        .finally(() => awaited.delete(runId))
-        .then((answer) => io.tell(liveCallUpdate(call.botName, answer))),
+      runAsTenant(actor, () => nextStop(runId, threadId, cursor)).then((answer) =>
+        io.tell(liveCallUpdate(call.botName, answer)),
+      ),
     );
   };
 
@@ -126,12 +139,7 @@ export function liveCallChat(
     if (!runId) return LIVE_CALL_RESULTS.notStarted;
     // The run is already being waited for: its one answer is said once.
     if (awaited.has(runId)) return LIVE_CALL_RESULTS.passedOn;
-    awaited.add(runId);
-    try {
-      return await answerOf(runId, threadId, snapshot.cursor);
-    } finally {
-      awaited.delete(runId);
-    }
+    return nextStop(runId, threadId, snapshot.cursor);
   };
 
   return {

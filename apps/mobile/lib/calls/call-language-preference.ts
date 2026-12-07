@@ -1,5 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { callAutoLanguagePreference, liveCallPreference } from "@rakazo/core";
+import { bestEffort } from "@rakazo/logging/best-effort";
 import * as SecureStore from "expo-secure-store";
 
 export async function loadCallAutoLanguage(): Promise<boolean> {
@@ -14,8 +15,13 @@ export async function saveCallAutoLanguage(enabled: boolean): Promise<void> {
   else await SecureStore.deleteItemAsync(key);
 }
 
+/** An opt-in: a device that cannot read it takes calls by turns. */
 export async function loadLiveCalls(): Promise<boolean> {
-  return liveCallPreference.parse(await SecureStore.getItemAsync(liveCallPreference.key));
+  const saved = await bestEffort(
+    "read the live calls preference",
+    SecureStore.getItemAsync(liveCallPreference.key),
+  );
+  return liveCallPreference.parse(saved ?? null);
 }
 
 export async function saveLiveCalls(enabled: boolean): Promise<void> {

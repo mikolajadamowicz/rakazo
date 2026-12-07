@@ -15,12 +15,13 @@ function open() {
   const onSpeaking = vi.fn();
   const onEnded = vi.fn();
   const answer = vi.fn(async (offer: string) => `answer to ${offer}`);
-  const audio = liveCallBridge(answer)({ onSpeaking, onEnded, signal: abort.signal });
+  const abandon = vi.fn();
+  const audio = liveCallBridge(answer, abandon)({ onSpeaking, onEnded, signal: abort.signal });
   const page = openPage();
   if (!page) throw new Error("no page opened");
   const commands: LiveCallPageCommand[] = [];
   attachLiveCallPage(page.key, (command) => commands.push(command));
-  return { abort, audio, page, commands, onSpeaking, onEnded, answer };
+  return { abort, audio, page, commands, onSpeaking, onEnded, answer, abandon };
 }
 
 describe("mobile live call bridge", () => {
@@ -41,6 +42,26 @@ describe("mobile live call bridge", () => {
     call.page.onMessage({ type: "ended" });
     expect(call.onEnded).toHaveBeenCalledTimes(1);
     expect(openPage()).toBeNull();
+    expect(call.abandon).not.toHaveBeenCalled();
+  });
+
+  it("gives up a call the server answered when its audio never connects", async () => {
+    const call = open();
+    call.page.onMessage({ type: "offer", sdp: "offer" });
+    await flush();
+    call.page.onMessage({ type: "failed", message: "timeout" });
+    await expect(call.audio).rejects.toThrow("timeout");
+    expect(call.abandon).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a dropped call's late answer away from the next call's page", async () => {
+    const first = open();
+    first.page.onMessage({ type: "offer", sdp: "offer" });
+    first.abort.abort();
+    const next = open();
+    await flush();
+    expect(next.commands).toEqual([]);
+    next.abort.abort();
   });
 
   it("fails a call the page could not connect and closes the page when the call is dropped", async () => {
